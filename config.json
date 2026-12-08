@@ -1,7 +1,7 @@
 {
-  "term": "MSDSM Batch 6 - Term 2",
-  "termStart": "2026-12-01",
-  "termStartNote": "The recordings sheet holds every term; rows dated before this are ignored, and earlier terms' entries in sessionLedger.file are kept as they are.",
+  "term": "MSDSM Batch 5 - Term 5",
+  "termStart": null,
+  "termStartNote": "Rows dated before termStart (YYYY-MM-DD) are ignored. null reads every row; set it if your sheets ever hold more than one term.",
   "timeSlots": {
     "note": "Used only to narrow the search window for continuous-recording splitting (see docs/continuous-recording-splitting.md) -- never as the cut point itself. Duplicated from the sibling attendance/calendar-sync projects' own timeSlots, deliberately not shared -- keep in sync by hand if the schedule ever changes.",
     "weekday": [
@@ -19,42 +19,63 @@
     "weekend": [
       {
         "label": "Session-I",
+        "start": "09:30",
+        "end": "10:30"
+      },
+      {
+        "label": "Session-II",
         "start": "10:45",
         "end": "11:45"
       },
       {
-        "label": "Session-II",
+        "label": "Session-III",
         "start": "12:00",
         "end": "13:00"
       },
       {
-        "label": "Session-III",
+        "label": "Session-IV",
         "start": "14:45",
         "end": "15:45"
       },
       {
-        "label": "Session-IV",
+        "label": "Session-V",
         "start": "16:00",
         "end": "17:00"
+      },
+      {
+        "label": "Session-VI",
+        "start": "17:15",
+        "end": "18:15"
       }
     ]
   },
-  "recordingsSheet": {
-    "id": "<YOUR_RECORDINGS_SHEET_ID>",
-    "gid": "0"
-  },
+  "recordingsSheet": [
+    {
+      "id": "<YOUR_FIRST_RECORDINGS_SHEET_ID>",
+      "gid": "0",
+      "dateOrder": "DMY"
+    },
+    {
+      "id": "<YOUR_SECOND_RECORDINGS_SHEET_ID>",
+      "gid": "0",
+      "dateOrder": "DMY"
+    }
+  ],
   "columns": {
     "date": "Date",
     "time": "Time",
-    "courseCode": "Course Code with Session No.",
+    "courseCode": [
+      "Topic",
+      "Course Code with Session No."
+    ],
     "faculty": "Faculty",
     "linkActiveFrom": "Link active from date",
     "linkActiveTo": "To Date",
     "link": "Recording Link"
   },
-  "outputDir": "../../docs/recordings/videos/MSDSM_Batch6_Term2",
+  "outputDir": "../../docs/recordings/videos/MSDSM_Batch5_Term5",
   "organizeByCourse": true,
-  "stateFile": "~/.zoom-recordings-sync/msdsm-batch6-term2-state.json",
+  "stateFile": "~/.zoom-recordings-sync/msdsm-batch5-term5-state.json",
   "chrome": {
     "useSystemProfile": false,
     "userDataDir": "",
@@ -76,182 +97,28 @@
     "note": "Separate Gmail-send-only OAuth token from googleOAuth above -- see lib/gmailAuth.mjs for why. from == toEmail (own account, Gmail send-only token can only send as itself); additionalRecipients are extra To: addresses that get the report but aren't the sending account."
   },
   "driveUpload": {
-    "enabled": true,
+    "enabled": false,
     "rootFolderId": "<YOUR_DRIVE_ROOT_FOLDER_ID>",
-    "tokenFile": "~/.zoom-recordings-sync/personal-drive-token.json",
+    "tokenFile": "~/.zoom-recordings-sync/google-oauth-token.json",
     "organizeByCourse": true,
-    "deleteLocalAfterUpload": true
+    "deleteLocalAfterUpload": false
   },
   "fileNameTemplate": "{courseCode}_{date}_{faculty}.mp4",
   "subjectCodeMap": {
-    "MM": "DSM 201",
-    "OB": "DSM 202",
-    "OM": "DSM 203",
-    "UFSFF": "DSM 204"
+    "PM": "DSM 500",
+    "PMNPD": "DSM 501",
+    "IAPM": "DSM 502",
+    "EAIS": "DSM 500",
+    "ADSB": "DSM 509",
+    "DSS": "DSM 516",
+    "AMLSDA": "DSM 508"
   },
   "sessionOverrides": {
     "note": "Hand-confirmed corrections to recordings-sheet rows other than the session number (which is derived, see heldWithoutRecording), keyed \"<date> <row start time> <DSM code>\". Fields: faculty, and clip (1-based recording file on a shared link, for a row that lists its classes in a different order than Zoom recorded them). Term 1's are in git history."
   },
   "heldWithoutRecording": {
     "note": "Session numbers are derived, never typed: session N is the Nth class of that course actually held, in date/time order. Classes that met but have no recording in the sheet go here as { course, date, start } to keep their place in the count. The 31 on-campus classes (14-26 Dec) aren't recorded; listed from the 2026-12-03 timetable, so update them if it changes or one is cancelled. labelCheckSince: from this date, a sheet label that disagrees with the derived number is flagged once.",
-    "labelCheckSince": "2026-12-01",
-    "classes": [
-      {
-        "course": "DSM 206",
-        "date": "2026-12-14",
-        "start": "10:45am"
-      },
-      {
-        "course": "DSM 207",
-        "date": "2026-12-14",
-        "start": "12:00pm"
-      },
-      {
-        "course": "DSM 205",
-        "date": "2026-12-14",
-        "start": "2:45pm"
-      },
-      {
-        "course": "DSM 207",
-        "date": "2026-12-14",
-        "start": "4:00pm"
-      },
-      {
-        "course": "DSM 206",
-        "date": "2026-12-15",
-        "start": "10:45am"
-      },
-      {
-        "course": "DSM 207",
-        "date": "2026-12-15",
-        "start": "12:00pm"
-      },
-      {
-        "course": "DSM 205",
-        "date": "2026-12-15",
-        "start": "2:45pm"
-      },
-      {
-        "course": "DSM 207",
-        "date": "2026-12-15",
-        "start": "4:00pm"
-      },
-      {
-        "course": "DSM 206",
-        "date": "2026-12-17",
-        "start": "10:45am"
-      },
-      {
-        "course": "DSM 205",
-        "date": "2026-12-17",
-        "start": "12:00pm"
-      },
-      {
-        "course": "DSM 204",
-        "date": "2026-12-17",
-        "start": "2:45pm"
-      },
-      {
-        "course": "DSM 204",
-        "date": "2026-12-17",
-        "start": "4:00pm"
-      },
-      {
-        "course": "DSM 204",
-        "date": "2026-12-18",
-        "start": "10:45am"
-      },
-      {
-        "course": "DSM 204",
-        "date": "2026-12-18",
-        "start": "12:00pm"
-      },
-      {
-        "course": "DSM 206",
-        "date": "2026-12-21",
-        "start": "10:45am"
-      },
-      {
-        "course": "DSM 207",
-        "date": "2026-12-21",
-        "start": "12:00pm"
-      },
-      {
-        "course": "DSM 201",
-        "date": "2026-12-21",
-        "start": "2:45pm"
-      },
-      {
-        "course": "DSM 201",
-        "date": "2026-12-21",
-        "start": "4:00pm"
-      },
-      {
-        "course": "DSM 204",
-        "date": "2026-12-22",
-        "start": "10:45am"
-      },
-      {
-        "course": "DSM 204",
-        "date": "2026-12-22",
-        "start": "12:00pm"
-      },
-      {
-        "course": "DSM 201",
-        "date": "2026-12-22",
-        "start": "2:45pm"
-      },
-      {
-        "course": "DSM 201",
-        "date": "2026-12-22",
-        "start": "4:00pm"
-      },
-      {
-        "course": "DSM 206",
-        "date": "2026-12-23",
-        "start": "10:45am"
-      },
-      {
-        "course": "DSM 202",
-        "date": "2026-12-23",
-        "start": "2:45pm"
-      },
-      {
-        "course": "DSM 202",
-        "date": "2026-12-23",
-        "start": "4:00pm"
-      },
-      {
-        "course": "DSM 202",
-        "date": "2026-12-24",
-        "start": "2:45pm"
-      },
-      {
-        "course": "DSM 202",
-        "date": "2026-12-24",
-        "start": "4:00pm"
-      },
-      {
-        "course": "DSM 204",
-        "date": "2026-12-25",
-        "start": "10:45am"
-      },
-      {
-        "course": "DSM 204",
-        "date": "2026-12-25",
-        "start": "12:00pm"
-      },
-      {
-        "course": "DSM 202",
-        "date": "2026-12-26",
-        "start": "10:45am"
-      },
-      {
-        "course": "DSM 202",
-        "date": "2026-12-26",
-        "start": "12:00pm"
-      }
-    ]
+    "classes": []
   },
   "sessionLedger": {
     "note": "After every run the corrected session numbering (course + date + start time -> session number and file name) is written to `file` for the sibling msdsm-notes/attendance tools to look up, and checked against attendance's own run log; each disagreement is flagged once in the report email. Holds Drive file IDs, so it stays outside every repo. crossCheckSince skips the weeks before attendance was automated.",
@@ -260,33 +127,7 @@
     "crossCheckSince": "2026-12-01"
   },
   "courseFaculty": {
-    "note": "Transcribed from the schedule sheet's own instructor legend (last tab) -- used only to flag (never auto-correct) a Faculty-column value in the recordings sheet that doesn't match any listed instructor for that course. Re-transcribe if the legend changes (e.g. next term).",
-    "DSM 201": [
-      "Prof. Purvendu Sharma",
-      "Prof. Deepa Halder"
-    ],
-    "DSM 202": [
-      "Prof. Nishit Kumar Sinha",
-      "Prof. Nobin Thomas"
-    ],
-    "DSM 203": [
-      "Prof. Harshal Lowelekar"
-    ],
-    "DSM 204": [
-      "Prof. Pradip Banerjee",
-      "Prof. L V Ramana"
-    ],
-    "DSM 205": [
-      "Dr. Parimal Kar",
-      "Dr. Santanu Manna"
-    ],
-    "DSM 206": [
-      "Dr. Ayan Mondal",
-      "Dr. Nagendra Kumar"
-    ],
-    "DSM 207": [
-      "Dr. Bodhisatwa Mazumdar",
-      "Dr. Ranveer Singh"
-    ]
-  }
+    "note": "Transcribed from the schedule sheet's own instructor legend (last tab) -- used only to flag (never auto-correct) a Faculty-column value in the recordings sheet that doesn't match any listed instructor for that course. Re-transcribe if the legend changes (e.g. next term)."
+  },
+  "recordingsSheetNote": "One entry per sheet that holds recording links; put the real ids in config.local.json (it replaces this whole list). dateOrder DMY: these sheets show dates day-first (02-12-2026 = 2 Dec) in a US-locale sheet."
 }

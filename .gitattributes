@@ -1,0 +1,3 @@
+# msdsm-batch5 keeps its own config.json when main is merged in.
+# Needs once per clone: git config merge.ours.driver true
+config.json merge=ours
