@@ -79,9 +79,27 @@ Edit `config.local.json`:
 You can delete `notifications`; it's only for the emailed reports from
 scheduled runs.
 
+**Links spread over several sheets?** Make `recordingsSheet` a list. Each
+sheet can have its own `columns` (merged over the main ones) and `dateOrder`:
+
+```json
+"recordingsSheet": [
+  { "id": "FIRST_SHEET_ID", "gid": "0" },
+  { "id": "SECOND_SHEET_ID", "gid": "0", "columns": { "courseCode": "Topic" } }
+]
+```
+
+**Dates shown day-first but read wrong?** If the sheet shows `02-12-2026` for
+2 December but files come out dated `2026-02-12`, the sheet is set to a US
+locale. Add `"dateOrder": "DMY"` to that sheet (or at the top level for all
+sheets).
+
 Then check `config.json` against your sheet. Nothing secret lives here:
 
-- **`columns`**: the sheet's header text, exactly as written.
+- **`columns`**: the sheet's header text. Case, spaces and punctuation don't
+  matter, and a list accepts any of several headers, for example
+  `"courseCode": ["Course Code with Session No.", "Topic"]`. If a header isn't
+  found, the run stops and prints the headers the sheet actually has.
 - **`subjectCodeMap`**: the sheet's short course names mapped to course codes
   (for example, `"ME": "DSM 107"`).
 - **`term`** and **`stateFile`**: a label and a progress file. Use a new
@@ -144,6 +162,8 @@ on Drive, set `driveUpload.deleteLocalAfterUpload: true`.
 | `No Drive login at … run: node auth-personal-drive.mjs` | Set `driveUpload.tokenFile` as shown in step 4. That script is only for keeping videos in a *different* Google account than the one reading the sheet. |
 | `share page lists N recording files but the sheet row lists M classes` | The link has an extra or missing recording. Check it in a browser, then map each class to its file with `clip` in `sessionOverrides` (see [how-it-works.md](how-it-works.md#hand-corrections-sessionoverrides)). |
 | `pending-manual-split` | One file holds two classes and no clear break was found. Find the break time by watching, then run `node confirm-split.mjs <stateKey> --at MM:SS`. |
+| `Sheet "…": no column matching columns.…` | That sheet's headers differ from `columns`. Copy the header from the message into `columns` (or that sheet's own `columns`). |
+| File names carry the wrong month, e.g. `2026-02-12` for 2 Dec | Add `"dateOrder": "DMY"` to that sheet (see step 4). |
 | A recording fails after its link's end date | The link has expired. Ask whoever shares the recordings for a fresh link. |
 
 How the pieces fit together is explained in [how-it-works.md](how-it-works.md).

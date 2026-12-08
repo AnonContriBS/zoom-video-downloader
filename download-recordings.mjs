@@ -263,13 +263,13 @@ function formatDate(value) {
 }
 
 // "7:00pm to 9:15pm" -> { startMin: 1140, endMin: 1275 } (minutes since
-// midnight). Matches this sheet's observed "Time" column format exactly
-// (no leading zero, lowercase am/pm, no space before it) -- returns null on
-// anything else rather than guessing.
+// midnight). Also takes "10:45 AM - 1:00 PM" (another batch's sheet: a dash
+// and a space before AM/PM). Returns null on anything else rather than
+// guessing.
 function parseTimeRange(timeStr) {
   const m = String(timeStr ?? "")
     .trim()
-    .match(/^(\d{1,2}):(\d{2})(am|pm)\s+to\s+(\d{1,2}):(\d{2})(am|pm)$/i);
+    .match(/^(\d{1,2}):(\d{2})\s*(am|pm)\s*(?:to|-|–)\s*(\d{1,2}):(\d{2})\s*(am|pm)$/i);
   if (!m) return null;
   const toMinutes = (h, mm, ampm) => {
     let hour = parseInt(h, 10) % 12;
@@ -377,7 +377,7 @@ function resolveSubjectCode(rawCourseCode, subjectCodeMap) {
   // Canonical "DSM <N>" first, so a bare "DSM 103" isn't misread as
   // abbreviation "DSM", session 103 by the abbreviation rule below.
   const dsm = core.match(new RegExp(String.raw`^DSM\s*-?\s*(\d+)\s*(?:\(\s*(${SESSION_LIST})\s*\))?$`, "i"));
-  const abbr = core.match(new RegExp(String.raw`^([A-Za-z]+)\s*-?\s*(?:\(\s*(${SESSION_LIST})\s*\)|(\d+))?$`, "i"));
+  const abbr = core.match(new RegExp(String.raw`^([A-Za-z]+)\s*-?\s*(?:\(\s*(${SESSION_LIST})\s*\)|(${SESSION_LIST}))?$`, "i"));
   if (dsm) {
     subjectCode = `DSM ${dsm[1]}`;
     sessionNumber = normalizeSessionList(dsm[2] ?? null);
@@ -450,20 +450,93 @@ async function getGoogleAuthClient(clientSecretFile, tokenFile) {
   return client;
 }
 
-async function fetchRecordingsSheet(authClient, sheetId, gid) {
+// config.recordingsSheet is one sheet ({ id, gid }) or a list of them, for
+// a batch whose recording links are spread over several sheets (one per
+// course, say). Each entry can carry its own `columns` (merged over the
+// top-level ones) and `dateOrder`, since separate sheets are often laid out
+// differently.
+function recordingsSheetList(config) {
+  const list = [config.recordingsSheet ?? []].flat();
+  if (list.length === 0) throw new Error('config.json has no "recordingsSheet" -- set its id (and gid) in config.local.json.');
+  return list.map((sheet, i) => {
+    if (!sheet?.id) throw new Error(`recordingsSheet${Array.isArray(config.recordingsSheet) ? `[${i}]` : ""} has no "id".`);
+    return {
+      ...sheet,
+      columns: { ...config.columns, ...sheet.columns },
+      dateOrder: sheet.dateOrder ?? config.dateOrder ?? null,
+    };
+  });
+}
+
+// Header text is compared loosely (case, spacing and punctuation ignored),
+// and a `columns` entry may list several accepted headers, e.g.
+// "courseCode": ["Course Code with Session No.", "Topic"].
+function headerKey(text) {
+  return String(text ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+const REQUIRED_COLUMNS = ["date", "courseCode", "link"];
+
+// Returns { title, rows }: each row keyed by config `columns` key (date,
+// time, courseCode, ...), not by the sheet's own header text. Fails loudly
+// when a required column isn't found: before, a mismatched header silently
+// read every link as blank and the run just said "0 rows".
+async function fetchRecordingsSheet(authClient, sheet) {
   const sheets = google.sheets({ version: "v4", auth: authClient });
-  const meta = await sheets.spreadsheets.get({ spreadsheetId: sheetId });
-  const targetSheet = meta.data.sheets.find((s) => String(s.properties.sheetId) === String(gid)) ?? meta.data.sheets[0];
+  const meta = await sheets.spreadsheets.get({ spreadsheetId: sheet.id });
+  const targetSheet =
+    sheet.gid == null || sheet.gid === ""
+      ? meta.data.sheets[0]
+      : meta.data.sheets.find((s) => String(s.properties.sheetId) === String(sheet.gid)) ?? meta.data.sheets[0];
+  const title = `${meta.data.properties.title} / ${targetSheet.properties.title}`;
 
   const res = await sheets.spreadsheets.values.get({
-    spreadsheetId: sheetId,
-    range: targetSheet.properties.title,
+    spreadsheetId: sheet.id,
+    range: `'${targetSheet.properties.title.replace(/'/g, "''")}'`,
     valueRenderOption: "UNFORMATTED_VALUE",
   });
+  const values = res.data.values ?? [];
 
-  const [header, ...rows] = res.data.values ?? [];
-  if (!header) return [];
-  return rows.map((row) => Object.fromEntries(header.map((h, i) => [h, row[i] ?? ""])));
+  const wanted = Object.fromEntries(
+    Object.entries(sheet.columns)
+      .filter(([key, v]) => key !== "note" && v)
+      .map(([key, v]) => [key, [v].flat().map(headerKey)])
+  );
+  // The header is normally row 1, but a title row or two above it is
+  // tolerated: take the first of the top 10 rows that has the link column.
+  const headerIdx = values.slice(0, 10).findIndex((row) => row.some((h) => wanted.link?.includes(headerKey(h))));
+  const header = values[headerIdx] ?? values[0] ?? [];
+  const index = Object.fromEntries(
+    Object.entries(wanted).map(([key, names]) => [key, header.findIndex((h) => names.includes(headerKey(h)))])
+  );
+  const missing = REQUIRED_COLUMNS.filter((key) => !(index[key] >= 0));
+  if (values.length > 0 && missing.length > 0) {
+    throw new Error(
+      `Sheet "${title}": no column matching ${missing.map((k) => `columns.${k} (${JSON.stringify(sheet.columns[k])})`).join(", ")}. ` +
+        `Its headers are: ${header.map((h) => JSON.stringify(h)).join(", ")}. Set "columns" in config.local.json to match.`
+    );
+  }
+  const rows = values
+    .slice(Math.max(headerIdx, 0) + 1)
+    .map((row) => Object.fromEntries(Object.entries(index).map(([key, i]) => [key, i >= 0 ? row[i] ?? "" : ""])));
+  return { title, rows };
+}
+
+// Some sheets show dates day-first ("02-12-2026" = 2 Dec) while the sheet's
+// locale is US, so Google stores them month-first (12 Feb) -- seen live in a
+// Batch 5 sheet on 2026-12-08. `dateOrder: "DMY"` reads them the way they're
+// shown: a stored date gets its month and day swapped back, and a date
+// Google left as text ("13-12-2026", not a valid US date) is read
+// day-first. Without it, dates are taken as stored.
+function normalizeSheetDate(value, dateOrder) {
+  if (String(dateOrder ?? "").toUpperCase() !== "DMY" || value === "" || value == null) return value;
+  const serial = (y, m, d) => (Date.UTC(y, m - 1, d) - SHEETS_EPOCH_MS) / 86_400_000;
+  if (typeof value === "number") {
+    const d = new Date(SHEETS_EPOCH_MS + Math.floor(value) * 86_400_000);
+    return serial(d.getUTCFullYear(), d.getUTCDate(), d.getUTCMonth() + 1);
+  }
+  const m = String(value).trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  return m ? serial(Number(m[3]), Number(m[2]), Number(m[1])) : value;
 }
 
 const driveFolderCache = new Map();
@@ -529,7 +602,7 @@ async function uploadToDrive(drive, driveConfig, termFolderId, courseFolderName,
   return res.data;
 }
 
-function parseRows(rawRows, columns) {
+function parseRows(rawRows, dateOrder) {
   // A second class recorded the same day can appear as its own row with its
   // Date (and S.No/link-active-window) cells vertically merged into the row
   // above -- the Sheets API only returns a value for a merge's top-left
@@ -540,15 +613,15 @@ function parseRows(rawRows, columns) {
   let lastDate = "";
   return rawRows
     .map((r) => {
-      const rawDate = r[columns.date];
+      const rawDate = normalizeSheetDate(r.date, dateOrder);
       if (rawDate !== "" && rawDate != null) lastDate = rawDate;
       return {
         date: rawDate !== "" && rawDate != null ? rawDate : lastDate,
-        time: r[columns.time],
-        courseCode: r[columns.courseCode],
-        faculty: r[columns.faculty],
-        linkActiveTo: r[columns.linkActiveTo],
-        link: r[columns.link],
+        time: r.time,
+        courseCode: r.courseCode,
+        faculty: r.faculty,
+        linkActiveTo: r.linkActiveTo,
+        link: r.link,
       };
     })
     .filter((r) => r.link && String(r.link).startsWith("http"));
@@ -621,7 +694,7 @@ function startMinutes(timeText) {
 }
 
 function sessionStartTime(session) {
-  return String(session.time ?? "").split(/\s+to\s+/i)[0].trim().toLowerCase();
+  return String(session.time ?? "").split(/\s+(?:to|-|–)\s+/i)[0].trim().toLowerCase();
 }
 
 function classKey(session) {
@@ -951,7 +1024,16 @@ async function main() {
 
   console.log(`Fetching recordings sheet for "${config.term}"...`);
   const authClient = await getGoogleAuthClient(config.googleOAuth.clientSecretFile, config.googleOAuth.tokenFile);
-  const rawRows = await fetchRecordingsSheet(authClient, config.recordingsSheet.id, config.recordingsSheet.gid);
+  // Each sheet is parsed on its own, so a merged-date forward-fill never
+  // carries one sheet's last date into the next.
+  const sheetList = recordingsSheetList(config);
+  const parsedRows = [];
+  for (const sheet of sheetList) {
+    const { title, rows: sheetRows } = await fetchRecordingsSheet(authClient, sheet);
+    const parsed = parseRows(sheetRows, sheet.dateOrder);
+    if (sheetList.length > 1) console.log(`  ${title}: ${parsed.length} row(s) with a recording link`);
+    parsedRows.push(...parsed);
+  }
   const driveAuth = config.driveUpload.enabled ? loadSavedGoogleAuth(config.driveUpload.tokenFile) : null;
   if (config.driveUpload.enabled && !driveAuth) {
     throw new Error(`No Drive login at ${config.driveUpload.tokenFile} -- run: node auth-personal-drive.mjs`);
@@ -959,7 +1041,7 @@ async function main() {
   // The school keeps every term in one sheet: only this term's rows are
   // ours. Without the cutoff, a new term's empty state file would make every
   // old recording look missing.
-  const rows = parseRows(rawRows, config.columns).filter((row) => !config.termStart || formatDate(row.date) >= config.termStart);
+  const rows = parsedRows.filter((row) => !config.termStart || formatDate(row.date) >= config.termStart);
   const sessions = deriveSessionNumbers(
     applyClassOverrides(rows.flatMap((row) => expandRowIntoSessions(row, config.subjectCodeMap)), config.sessionOverrides),
     config.heldWithoutRecording?.classes
@@ -1012,7 +1094,11 @@ async function main() {
     const targetPath = path.join(targetDir, fileName);
     const entry = state[session.stateKey] ?? {};
     let localFileExists = fs.existsSync(targetPath);
-    const uploaded = !config.driveUpload.enabled || entry.upload?.status === "uploaded";
+    // Only a real Drive upload counts. With uploads off, the local file is
+    // the only copy, so a missing one must be downloaded -- this used to read
+    // `!enabled || ...`, which made a download-only setup skip every class
+    // as "uploaded" and never download anything.
+    const uploaded = config.driveUpload.enabled && entry.upload?.status === "uploaded";
     // A session downloaded under an older name (e.g. held for an
     // unrecognized course code, then resolved by a parser/config fix) would
     // otherwise be re-fetched from Zoom under its new name -- and the share
