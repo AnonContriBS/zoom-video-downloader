@@ -92,7 +92,8 @@ sheet can have its own `columns` (merged over the main ones) and `dateOrder`:
 **Dates shown day-first but read wrong?** If the sheet shows `02-12-2026` for
 2 December but files come out dated `2026-02-12`, the sheet is set to a US
 locale. Add `"dateOrder": "DMY"` to that sheet (or at the top level for all
-sheets).
+sheets). It's safe to set on any day-first sheet: stored dates are only
+swapped in a US-locale sheet. Check the dates in `npm run sync:dry` after.
 
 Then check `config.json` against your sheet. Nothing secret lives here:
 

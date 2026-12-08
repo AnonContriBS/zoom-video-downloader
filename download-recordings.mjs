@@ -519,7 +519,7 @@ async function fetchRecordingsSheet(authClient, sheet) {
   const rows = values
     .slice(Math.max(headerIdx, 0) + 1)
     .map((row) => Object.fromEntries(Object.entries(index).map(([key, i]) => [key, i >= 0 ? row[i] ?? "" : ""])));
-  return { title, rows };
+  return { title, rows, monthFirstLocale: /_(US|PH)$/i.test(meta.data.properties.locale ?? "") };
 }
 
 // Some sheets show dates day-first ("02-12-2026" = 2 Dec) while the sheet's
@@ -527,9 +527,12 @@ async function fetchRecordingsSheet(authClient, sheet) {
 // Batch 5 sheet on 2026-12-08. `dateOrder: "DMY"` reads them the way they're
 // shown: a stored date gets its month and day swapped back, and a date
 // Google left as text ("13-12-2026", not a valid US date) is read
-// day-first. Without it, dates are taken as stored.
-function normalizeSheetDate(value, dateOrder) {
+// day-first. Without it, dates are taken as stored. The swap only happens
+// in a month-first (US) locale sheet: in a UK/India one the stored date is
+// already right, and swapping it would break it.
+function normalizeSheetDate(value, dateOrder, monthFirstLocale = true) {
   if (String(dateOrder ?? "").toUpperCase() !== "DMY" || value === "" || value == null) return value;
+  if (typeof value === "number" && !monthFirstLocale) return value;
   const serial = (y, m, d) => (Date.UTC(y, m - 1, d) - SHEETS_EPOCH_MS) / 86_400_000;
   if (typeof value === "number") {
     const d = new Date(SHEETS_EPOCH_MS + Math.floor(value) * 86_400_000);
@@ -602,7 +605,7 @@ async function uploadToDrive(drive, driveConfig, termFolderId, courseFolderName,
   return res.data;
 }
 
-function parseRows(rawRows, dateOrder) {
+function parseRows(rawRows, dateOrder, monthFirstLocale) {
   // A second class recorded the same day can appear as its own row with its
   // Date (and S.No/link-active-window) cells vertically merged into the row
   // above -- the Sheets API only returns a value for a merge's top-left
@@ -613,7 +616,7 @@ function parseRows(rawRows, dateOrder) {
   let lastDate = "";
   return rawRows
     .map((r) => {
-      const rawDate = normalizeSheetDate(r.date, dateOrder);
+      const rawDate = normalizeSheetDate(r.date, dateOrder, monthFirstLocale);
       if (rawDate !== "" && rawDate != null) lastDate = rawDate;
       return {
         date: rawDate !== "" && rawDate != null ? rawDate : lastDate,
@@ -1029,8 +1032,8 @@ async function main() {
   const sheetList = recordingsSheetList(config);
   const parsedRows = [];
   for (const sheet of sheetList) {
-    const { title, rows: sheetRows } = await fetchRecordingsSheet(authClient, sheet);
-    const parsed = parseRows(sheetRows, sheet.dateOrder);
+    const { title, rows: sheetRows, monthFirstLocale } = await fetchRecordingsSheet(authClient, sheet);
+    const parsed = parseRows(sheetRows, sheet.dateOrder, monthFirstLocale);
     if (sheetList.length > 1) console.log(`  ${title}: ${parsed.length} row(s) with a recording link`);
     parsedRows.push(...parsed);
   }
