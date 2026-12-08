@@ -72,7 +72,7 @@ Edit `config.local.json`:
 | `recordingsSheet.id` | The long ID in the sheet's URL: `docs.google.com/spreadsheets/d/<id>/edit` |
 | `recordingsSheet.gid` | The tab number after `gid=` in the URL (`0` for the first tab) |
 | `outputDir` | Where videos are saved, relative to the repo (`./recordings` is fine) |
-| `driveUpload.enabled` | `false` to only download, or `true` to also upload to Drive |
+| `driveUpload.enabled` | `false` to only download, or `true` to also upload to Drive. `--no-upload` turns it off for one run |
 | `driveUpload.rootFolderId` | If uploading: the ID at the end of the Drive folder's URL |
 | `driveUpload.tokenFile` | Leave as it is, so uploads use the same Google login as the sheet |
 

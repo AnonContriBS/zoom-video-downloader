@@ -53,10 +53,10 @@ console.error = (...args) => {
 
 const args = process.argv.slice(2);
 // A mistyped or unknown flag ("--help") used to start a real sync.
-const KNOWN_FLAGS = ["--dry-run", "--limit", "--config", "--headed"];
+const KNOWN_FLAGS = ["--dry-run", "--limit", "--config", "--headed", "--no-download", "--no-upload", "--no-email"];
 const unknownFlag = args.find((a) => a.startsWith("-") && !KNOWN_FLAGS.includes(a));
 if (unknownFlag) {
-  console.error(`Unknown option ${unknownFlag}. Usage: node download-recordings.mjs [--dry-run] [--limit N] [--config path] [--headed]`);
+  console.error(`Unknown option ${unknownFlag}. Usage: node download-recordings.mjs [--dry-run] [--limit N] [--config path] [--headed] [--no-download] [--no-upload] [--no-email]`);
   process.exit(2);
 }
 const DRY_RUN = args.includes("--dry-run");
@@ -70,6 +70,13 @@ const CONFIG_PATH = configIdx !== -1 ? args[configIdx + 1] : fileURLToPath(new U
 // needed for the one-time interactive login the first time a profile signs
 // in, or to re-authenticate if the saved session ever expires.
 const HEADED = args.includes("--headed");
+// Turn one stage off for this run only, whatever config.json says:
+// --no-download only uploads files already on disk (no browser at all);
+// --no-upload only downloads, even with driveUpload.enabled; --no-email
+// skips the report email a manual run sends at the end.
+const NO_DOWNLOAD = args.includes("--no-download");
+const NO_UPLOAD = args.includes("--no-upload");
+const NO_EMAIL = args.includes("--no-email");
 
 function expandHome(p) {
   return p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p;
@@ -1022,6 +1029,7 @@ async function launchBrowser(config) {
 
 async function main() {
   const config = loadConfig();
+  if (NO_UPLOAD) config.driveUpload.enabled = false;
   fs.mkdirSync(config.outputDir, { recursive: true });
   const state = loadState(config.stateFile);
 
@@ -1097,11 +1105,12 @@ async function main() {
     const targetPath = path.join(targetDir, fileName);
     const entry = state[session.stateKey] ?? {};
     let localFileExists = fs.existsSync(targetPath);
-    // Only a real Drive upload counts. With uploads off, the local file is
-    // the only copy, so a missing one must be downloaded -- this used to read
-    // `!enabled || ...`, which made a download-only setup skip every class
-    // as "uploaded" and never download anything.
-    const uploaded = config.driveUpload.enabled && entry.upload?.status === "uploaded";
+    // Facts from the state file, whatever this run's settings are. This used
+    // to read `!driveUpload.enabled || ...`, which counted every class as
+    // uploaded when uploads were off -- so a download-only setup never
+    // downloaded anything.
+    const uploaded = entry.upload?.status === "uploaded";
+    const downloadedBefore = entry.download?.status === "downloaded";
     // A session downloaded under an older name (e.g. held for an
     // unrecognized course code, then resolved by a parser/config fix) would
     // otherwise be re-fetched from Zoom under its new name -- and the share
@@ -1131,7 +1140,13 @@ async function main() {
     // locally AND we don't have a durable copy on Drive either. Once
     // uploaded, deleteLocalAfterUpload may have removed the local file on
     // purpose -- that's not "missing," it's "no longer needed."
-    const needsDownload = !localFileExists && !uploaded && !pendingManualSplit;
+    //
+    // With uploads off, the download was the whole job: a class downloaded
+    // on an earlier run whose file has since been moved or deleted is done,
+    // not missing. With uploads on, a file that never reached Drive is
+    // fetched again so it can be uploaded.
+    const uploadsOn = config.driveUpload.enabled;
+    const needsDownload = !NO_DOWNLOAD && !localFileExists && !uploaded && !pendingManualSplit && !(downloadedBefore && !uploadsOn);
     // A course code that didn't resolve to a canonical "DSM <N>" (a new
     // sheet format the parser doesn't know yet) still gets downloaded --
     // Zoom share links expire -- but isn't uploaded, so it can't create a
@@ -1139,7 +1154,7 @@ async function main() {
     // once) until resolveSubjectCode/subjectCodeMap is fixed, since that fix
     // is ours to make, unlike a sheet typo.
     const heldUnresolvedCode = !session.codeResolved;
-    const needsUpload = config.driveUpload.enabled && !uploaded && !pendingManualSplit && !heldUnresolvedCode;
+    const needsUpload = uploadsOn && !uploaded && !pendingManualSplit && !heldUnresolvedCode && (localFileExists || needsDownload);
     return { session, fileName, courseFolderName, targetDir, targetPath, localFileExists, uploaded, pendingManualSplit, heldUnresolvedCode, needsDownload, needsUpload };
   });
   const planByStateKey = new Map(plan.map((p) => [p.session.stateKey, p]));
@@ -1318,7 +1333,14 @@ async function main() {
       console.log(`SKIP  (pending manual split -- run confirm-split.mjs ${p.session.stateKey}) ${p.fileName}`);
       counts.pendingSplit++;
     } else if (!p.needsDownload && !p.needsUpload) {
-      console.log(`SKIP  (${p.localFileExists ? "already done" : "uploaded, local copy removed"}) ${p.fileName}`);
+      const why = p.localFileExists
+        ? "already done"
+        : p.uploaded
+          ? "uploaded, local copy removed"
+          : NO_DOWNLOAD
+            ? "not downloaded yet, --no-download"
+            : "downloaded earlier, file since moved";
+      console.log(`SKIP  (${why}) ${p.fileName}`);
       counts.skip++;
     }
   }
@@ -1638,7 +1660,7 @@ async function main() {
 // too would double-email every scheduled run. A --dry-run also skips this --
 // it represents no real outcome, so emailing about it would be misleading.
 function maybeAutoReport(exitCode) {
-  if (DRY_RUN || process.env.ZOOM_SYNC_SKIP_AUTO_REPORT === "1") return;
+  if (DRY_RUN || NO_EMAIL || process.env.ZOOM_SYNC_SKIP_AUTO_REPORT === "1") return;
   const syncLogPath = expandHome("~/.zoom-recordings-sync/last-sync-output.log");
   fs.mkdirSync(path.dirname(syncLogPath), { recursive: true });
   fs.writeFileSync(syncLogPath, logLines.join("\n") + "\n");

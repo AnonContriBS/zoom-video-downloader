@@ -79,6 +79,9 @@ You also need a Google OAuth client saved as `oauth-client.json`.
 | `npm run sync:dry` | Show what would happen; changes nothing |
 | `npm run login` | Visible Chrome window to sign in to Zoom; fetches one recording |
 | `node download-recordings.mjs --limit N` | Process at most N recordings |
+| `node download-recordings.mjs --no-upload` | Download only this run, even with Drive upload on |
+| `node download-recordings.mjs --no-download` | Upload files already on disk only; no browser |
+| `node download-recordings.mjs --no-email` | Skip the report email at the end of a manual run |
 | `node download-recordings.mjs --config other.json` | Use another config, for example next term |
 | `node confirm-split.mjs <stateKey> --at MM:SS` | Split a two-class recording by hand |
 | `node auth-personal-drive.mjs` | Store videos in a different Google account than the one reading the sheet |
