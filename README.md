@@ -100,6 +100,24 @@ config.local.json         your sheet/folder IDs and email (git-ignored)
 docs/                     setup guide and design notes
 ```
 
+## Branches
+
+The code is the same on every branch. Only `config.json` differs:
+
+- **`main`**: MSDSM Batch 6.
+- **`msdsm-batch5`**: MSDSM Batch 5 (their sheets' layout and course codes).
+  Its `.gitattributes` keeps its own `config.json` when `main` is merged in.
+
+Code changes go on `main`. To bring them to Batch 5:
+
+```bash
+git config merge.ours.driver true   # once per clone
+git checkout msdsm-batch5 && git merge main
+```
+
+Real sheet IDs and emails never go in any branch's `config.json`; they stay
+in each person's `config.local.json`.
+
 ## Documentation
 
 - [Setup guide](docs/SETUP.md): get it running by hand.
